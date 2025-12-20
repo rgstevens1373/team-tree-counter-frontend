@@ -96,19 +96,41 @@ function showLogin() {
 }
 
 async function login() {
-  await pb.collection("users")
-    .authWithPassword(email.value, password.value);
-  route();
+  try {
+    const emailEl = document.getElementById("email");
+    const passwordEl = document.getElementById("password");
+
+    await pb.collection("users")
+      .authWithPassword(emailEl.value, passwordEl.value);
+
+    route();
+  } catch (err) {
+    alert(err.message);
+    console.error(err);
+  }
 }
 
 async function signup() {
-  await pb.collection("users").create({
-    email: email.value,
-    password: password.value,
-    passwordConfirm: password.value,
-    display_name: name.value
-  });
-  await login();
+  try {
+    const emailEl = document.getElementById("email");
+    const passwordEl = document.getElementById("password");
+    const nameEl = document.getElementById("name");
+
+    await pb.collection("users").create({
+      email: emailEl.value,
+      password: passwordEl.value,
+      passwordConfirm: passwordEl.value,
+      display_name: nameEl.value
+    });
+
+    await pb.collection("users")
+      .authWithPassword(emailEl.value, passwordEl.value);
+
+    route();
+  } catch (err) {
+    alert(err.message);
+    console.error(err);
+  }
 }
 
 function showTeamChoice() {
@@ -128,30 +150,51 @@ function generateJoinCode() {
 }
 
 async function createTeam() {
-  const user = pb.authStore.model;
-  const team = await pb.collection("teams").create({
-    name: teamName.value,
-    join_code: generateJoinCode(),
-    created_by: user.id,
-    is_public: true
-  });
-  await pb.collection("users").update(user.id, { team: team.id });
-  route();
+  try {
+    const user = pb.authStore.model;
+    const teamNameEl = document.getElementById("teamName");
+
+    const team = await pb.collection("teams").create({
+      name: teamNameEl.value,
+      join_code: generateJoinCode(),
+      created_by: user.id,
+      is_public: true
+    });
+
+    await pb.collection("users").update(user.id, {
+      team: team.id
+    });
+
+    route();
+  } catch (err) {
+    alert(err.message);
+    console.error(err);
+  }
 }
 
 async function joinTeam() {
-  const user = pb.authStore.model;
-  const res = await pb.collection("teams").getList(1, 1, {
-    filter: `join_code="${code.value.toUpperCase()}"`
-  });
-  if (!res.items.length) {
-    alert("Invalid code");
-    return;
+  try {
+    const user = pb.authStore.model;
+    const codeEl = document.getElementById("code");
+
+    const res = await pb.collection("teams").getList(1, 1, {
+      filter: `join_code="${codeEl.value.toUpperCase()}"`
+    });
+
+    if (!res.items.length) {
+      alert("Invalid join code");
+      return;
+    }
+
+    await pb.collection("users").update(user.id, {
+      team: res.items[0].id
+    });
+
+    route();
+  } catch (err) {
+    alert(err.message);
+    console.error(err);
   }
-  await pb.collection("users").update(user.id, {
-    team: res.items[0].id
-  });
-  route();
 }
 
 async function showMain() {
@@ -169,13 +212,20 @@ async function showMain() {
 }
 
 async function addTree() {
-  const user = pb.authStore.model;
-  await pb.collection("tree_events").create({
-    user: user.id,
-    team: user.team,
-    amount: 1
-  });
-  showMain();
+  try {
+    const user = pb.authStore.model;
+
+    await pb.collection("tree_events").create({
+      user: user.id,
+      team: user.team,
+      amount: 1
+    });
+
+    showMain();
+  } catch (err) {
+    alert(err.message);
+    console.error(err);
+  }
 }
 
 async function getTeamTotal(teamId) {
