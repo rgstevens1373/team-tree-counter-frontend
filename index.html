@@ -60,11 +60,13 @@
   .remove-btn:hover { background: #dc2626; }
   .remove-btn:active { background: #b91c1c; }
 
-  .secondary-btn {
-    background: #2563eb;
+  .leaderboard-btn {
+    padding: 10px;
+    font-size: 1rem;
+    background: #4d7c6f;
   }
-  .secondary-btn:hover { background: #1d4ed8; }
-  .secondary-btn:active { background: #1e40af; }
+  .leaderboard-btn:hover { background: #3f6a5f; }
+  .leaderboard-btn:active { background: #345a50; }
 
   .snowflake {
     position: fixed;
@@ -164,7 +166,7 @@ function showMain() {
 
       <button onclick="addTree()">🎁 Add Tree</button>
       <button class="remove-btn" onclick="removeTree()">❌ Remove Tree</button>
-      <button class="secondary-btn" onclick="showLeaderboard()">🏆 View Leaderboard</button>
+      <button class="leaderboard-btn" onclick="showLeaderboard()">🏆 View Leaderboard</button>
     </div>
   `;
 
@@ -199,7 +201,7 @@ async function showLeaderboard() {
   app.innerHTML = `
     <h1>🏆 Leaderboard</h1>
     ${rows}
-    <button class="secondary-btn" onclick="showMain()">⬅ Back</button>
+    <button class="leaderboard-btn" onclick="showMain()">⬅ Back</button>
   `;
 }
 
