@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>🎄 Tree Counter Teams</title>
+
+<script src="https://unpkg.com/pocketbase@0.21.1/dist/pocketbase.umd.js"></script>
+
+<style>
+  body {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont;
+    background: #0b3d2e;
+    color: white;
+    margin: 0;
+    padding: 20px;
+    text-align: center;
+  }
+  .card {
+    max-width: 420px;
+    margin: auto;
+    background: #145a43;
+    padding: 20px;
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+  }
+  h1 { margin-top: 0; }
+  input, button {
+    width: 100%;
+    padding: 12px;
+    margin: 8px 0;
+    border-radius: 10px;
+    border: none;
+    font-size: 16px;
+  }
+  button {
+    background: #f4d35e;
+    color: #0b3d2e;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  button.secondary {
+    background: #ccc;
+  }
+  .hidden { display: none; }
+  .big {
+    font-size: 48px;
+    margin: 10px 0;
+  }
+  .link {
+    margin-top: 10px;
+    font-size: 14px;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+  .leaderboard {
+    text-align: left;
+  }
+</style>
+</head>
+
+<body>
+
+<div id="app" class="card"></div>
+
+<script>
+/* ------------------ CONFIG ------------------ */
+const pb = new PocketBase("https://https://team-tree-counter-backend.onrender.com");
+
+/* restore auth */
+pb.authStore.loadFromCookie(document.cookie);
+pb.authStore.onChange(() => {
+  document.cookie = pb.authStore.exportToCookie({ httpOnly: false });
+});
+
+/* ------------------ ROUTING ------------------ */
+function route() {
+  const user = pb.authStore.model;
+  if (!user) showLogin();
+  else if (!user.team) showTeamChoice();
+  else showMain();
+}
+
+/* ------------------ SCREENS ------------------ */
+
+function showLogin() {
+  app.innerHTML = `
+    <h1>🎄 Tree Counter</h1>
+    <input id="email" placeholder="Email" />
+    <input id="password" type="password" placeholder="Password" />
+    <input id="name" placeholder="Display name (signup only)" />
+    <button onclick="login()">Login</button>
+    <button class="secondary" onclick="signup()">Create Account</button>
+  `;
+}
+
+async function login() {
+  await pb.collection("users")
+    .authWithPassword(email.value, password.value);
+  route();
+}
+
+async function signup() {
+  await pb.collection("users").create({
+    email: email.value,
+    password: password.value,
+    passwordConfirm: password.value,
+    display_name: name.value
+  });
+  await login();
+}
+
+function showTeamChoice() {
+  app.innerHTML = `
+    <h1>👨‍👩‍👧‍👦 Family Teams</h1>
+    <input id="code" placeholder="Join code" />
+    <button onclick="joinTeam()">Join Family</button>
+    <hr/>
+    <input id="teamName" placeholder="Family name" />
+    <button onclick="createTeam()">Create Family</button>
+    <div class="link" onclick="logout()">Log out</div>
+  `;
+}
+
+function generateJoinCode() {
+  return Math.random().toString(36).substring(2, 8).toUpperCase();
+}
+
+async function createTeam() {
+  const user = pb.authStore.model;
+  const team = await pb.collection("teams").create({
+    name: teamName.value,
+    join_code: generateJoinCode(),
+    created_by: user.id,
+    is_public: true
+  });
+  await pb.collection("users").update(user.id, { team: team.id });
+  route();
+}
+
+async function joinTeam() {
+  const user = pb.authStore.model;
+  const res = await pb.collection("teams").getList(1, 1, {
+    filter: `join_code="${code.value.toUpperCase()}"`
+  });
+  if (!res.items.length) {
+    alert("Invalid code");
+    return;
+  }
+  await pb.collection("users").update(user.id, {
+    team: res.items[0].id
+  });
+  route();
+}
+
+async function showMain() {
+  const user = pb.authStore.model;
+  const team = await pb.collection("teams").getOne(user.team);
+  const total = await getTeamTotal(team.id);
+
+  app.innerHTML = `
+    <h1>${team.name}</h1>
+    <div class="big">${total} 🌲</div>
+    <button onclick="addTree()">Add Tree</button>
+    <button class="secondary" onclick="showLeaderboard()">Leaderboard</button>
+    <div class="link" onclick="logout()">Log out</div>
+  `;
+}
+
+async function addTree() {
+  const user = pb.authStore.model;
+  await pb.collection("tree_events").create({
+    user: user.id,
+    team: user.team,
+    amount: 1
+  });
+  showMain();
+}
+
+async function getTeamTotal(teamId) {
+  const events = await pb.collection("tree_events").getFullList({
+    filter: `team="${teamId}"`,
+    fields: "amount"
+  });
+  return events.reduce((sum, e) => sum + e.amount, 0);
+}
+
+async function showLeaderboard() {
+  const teams = await pb.collection("teams").getFullList();
+  const events = await pb.collection("tree_events").getFullList({
+    fields: "team,amount"
+  });
+
+  const totals = {};
+  events.forEach(e => {
+    totals[e.team] = (totals[e.team] || 0) + e.amount;
+  });
+
+  const rows = teams
+    .map(t => ({
+      name: t.name,
+      total: totals[t.id] || 0
+    }))
+    .sort((a,b) => b.total - a.total)
+    .map((t,i) => `<div>${i+1}. ${t.name} — ${t.total} 🌲</div>`)
+    .join("");
+
+  app.innerHTML = `
+    <h1>🏆 Leaderboard</h1>
+    <div class="leaderboard">${rows}</div>
+    <button onclick="showMain()">Back</button>
+  `;
+}
+
+function logout() {
+  pb.authStore.clear();
+  route();
+}
+
+/* ------------------ START ------------------ */
+route();
+</script>
+
+</body>
+</html>
