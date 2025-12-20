@@ -42,7 +42,6 @@
   button.secondary {
     background: #ccc;
   }
-  .hidden { display: none; }
   .big {
     font-size: 48px;
     margin: 10px 0;
@@ -74,6 +73,9 @@ pb.authStore.onChange(() => {
   document.cookie = pb.authStore.exportToCookie({ httpOnly: false });
 });
 
+/* realtime unsubscribe handle */
+let unsubscribeTrees = null;
+
 /* ------------------ ROUTING ------------------ */
 function route() {
   const user = pb.authStore.model;
@@ -85,6 +87,7 @@ function route() {
 /* ------------------ SCREENS ------------------ */
 
 function showLogin() {
+  cleanupRealtime();
   app.innerHTML = `
     <h1>🎄 Tree Counter</h1>
     <input id="email" placeholder="Email" />
@@ -134,6 +137,7 @@ async function signup() {
 }
 
 function showTeamChoice() {
+  cleanupRealtime();
   app.innerHTML = `
     <h1>👨‍👩‍👧‍👦 Family Teams</h1>
     <input id="code" placeholder="Join code" />
@@ -198,17 +202,31 @@ async function joinTeam() {
 }
 
 async function showMain() {
+  cleanupRealtime();
+
   const user = pb.authStore.model;
   const team = await pb.collection("teams").getOne(user.team);
   const total = await getTeamTotal(team.id);
 
   app.innerHTML = `
     <h1>${team.name}</h1>
-    <div class="big">${total} 🌲</div>
+    <div class="big" id="treeTotal">${total} 🌲</div>
     <button onclick="addTree()">Add Tree</button>
     <button class="secondary" onclick="showLeaderboard()">Leaderboard</button>
     <div class="link" onclick="logout()">Log out</div>
   `;
+
+  // realtime subscription
+  unsubscribeTrees = await pb.collection("tree_events")
+    .subscribe("*", async (e) => {
+      if (e.record.team === team.id) {
+        const updatedTotal = await getTeamTotal(team.id);
+        const el = document.getElementById("treeTotal");
+        if (el) {
+          el.innerText = updatedTotal + " 🌲";
+        }
+      }
+    });
 }
 
 async function addTree() {
@@ -220,8 +238,6 @@ async function addTree() {
       team: user.team,
       amount: 1
     });
-
-    showMain();
   } catch (err) {
     alert(err.message);
     console.error(err);
@@ -237,6 +253,8 @@ async function getTeamTotal(teamId) {
 }
 
 async function showLeaderboard() {
+  cleanupRealtime();
+
   const teams = await pb.collection("teams").getFullList();
   const events = await pb.collection("tree_events").getFullList({
     fields: "team,amount"
@@ -263,7 +281,15 @@ async function showLeaderboard() {
   `;
 }
 
+function cleanupRealtime() {
+  if (unsubscribeTrees) {
+    unsubscribeTrees();
+    unsubscribeTrees = null;
+  }
+}
+
 function logout() {
+  cleanupRealtime();
   pb.authStore.clear();
   route();
 }
