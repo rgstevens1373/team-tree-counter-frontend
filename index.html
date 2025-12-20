@@ -41,7 +41,7 @@
     padding: 16px;
     background: #22c55e;
     color: white;
-    font-size: 1.5rem;
+    font-size: 1.4rem;
     border: none;
     border-radius: 14px;
     font-weight: 700;
@@ -59,6 +59,12 @@
   }
   .remove-btn:hover { background: #dc2626; }
   .remove-btn:active { background: #b91c1c; }
+
+  .secondary-btn {
+    background: #2563eb;
+  }
+  .secondary-btn:hover { background: #1d4ed8; }
+  .secondary-btn:active { background: #1e40af; }
 
   .snowflake {
     position: fixed;
@@ -100,41 +106,27 @@
   <div><span id="daysToChristmas">0</span> days until Christmas</div>
 </div>
 
-<div class="container">
-  <h1>🎄 Tree Counter 🎄</h1>
+<div class="container" id="app"></div>
 
-  <audio id="sleighAudio" src="https://www.orangefreesounds.com/wp-content/uploads/2016/12/Sleigh-bells-sound.mp3" preload="auto"></audio>
-
-  <div class="card">
-    <div>Total Trees</div>
-    <div id="totalCount">0</div>
-  </div>
-
-  <div class="card">
-    <div>Your Trees</div>
-    <div id="userCount">0</div>
-
-    <button onclick="addTree()">🎁 Add Tree</button>
-    <button class="remove-btn" onclick="removeTree()">❌ Remove Tree</button>
-  </div>
-</div>
+<audio id="sleighAudio" src="https://www.orangefreesounds.com/wp-content/uploads/2016/12/Sleigh-bells-sound.mp3" preload="auto"></audio>
 
 <script>
-/* ---------------- CONFIG ---------------- */
+const app = document.getElementById("app");
 const pb = new PocketBase("https://team-tree-counter-backend.onrender.com");
+
 pb.authStore.loadFromCookie(document.cookie);
 pb.authStore.onChange(() => document.cookie = pb.authStore.exportToCookie({ httpOnly: false }));
 
 let unsubscribe = null;
 
-/* ---------------- AUTH ---------------- */
+/* ---------- AUTH ---------- */
 async function ensureAuth() {
   if (!pb.authStore.isValid) {
     await pb.collection("users").authWithOAuth2({ provider: "anonymous" });
   }
 }
 
-/* ---------------- DATA ---------------- */
+/* ---------- DATA ---------- */
 async function getTotals() {
   const user = pb.authStore.model;
   const events = await pb.collection("tree_events").getFullList({
@@ -154,7 +146,64 @@ async function getTotals() {
   document.getElementById("userCount").textContent = userTotal;
 }
 
-/* ---------------- ACTIONS ---------------- */
+/* ---------- MAIN SCREEN ---------- */
+function showMain() {
+  if (unsubscribe) unsubscribe();
+
+  app.innerHTML = `
+    <h1>🎄 Tree Counter 🎄</h1>
+
+    <div class="card">
+      <div>Total Trees</div>
+      <div id="totalCount">0</div>
+    </div>
+
+    <div class="card">
+      <div>Your Trees</div>
+      <div id="userCount">0</div>
+
+      <button onclick="addTree()">🎁 Add Tree</button>
+      <button class="remove-btn" onclick="removeTree()">❌ Remove Tree</button>
+      <button class="secondary-btn" onclick="showLeaderboard()">🏆 View Leaderboard</button>
+    </div>
+  `;
+
+  getTotals();
+  subscribe();
+}
+
+/* ---------- LEADERBOARD ---------- */
+async function showLeaderboard() {
+  if (unsubscribe) unsubscribe();
+
+  const teams = await pb.collection("teams").getFullList();
+  const events = await pb.collection("tree_events").getFullList({
+    fields: "team,amount"
+  });
+
+  const totals = {};
+  events.forEach(e => {
+    totals[e.team] = (totals[e.team] || 0) + e.amount;
+  });
+
+  const rows = teams
+    .map(t => ({ name: t.name, total: totals[t.id] || 0 }))
+    .sort((a,b) => b.total - a.total)
+    .map((t,i) => `
+      <div class="card">
+        <strong>${i + 1}. ${t.name}</strong><br/>
+        🌲 ${t.total} trees
+      </div>
+    `).join("");
+
+  app.innerHTML = `
+    <h1>🏆 Leaderboard</h1>
+    ${rows}
+    <button class="secondary-btn" onclick="showMain()">⬅ Back</button>
+  `;
+}
+
+/* ---------- ACTIONS ---------- */
 async function addTree() {
   await pb.collection("tree_events").create({
     user: pb.authStore.model.id,
@@ -173,7 +222,7 @@ async function removeTree() {
   triggerSnow();
 }
 
-/* ---------------- EFFECTS ---------------- */
+/* ---------- EFFECTS ---------- */
 function triggerSnow() {
   const audio = document.getElementById("sleighAudio");
   audio.currentTime = 0;
@@ -192,26 +241,27 @@ function triggerSnow() {
   }
 }
 
-/* ---------------- REALTIME ---------------- */
+/* ---------- REALTIME ---------- */
 async function subscribe() {
-  if (unsubscribe) unsubscribe();
   unsubscribe = await pb.collection("tree_events").subscribe("*", getTotals);
 }
 
-/* ---------------- COUNTDOWN ---------------- */
+/* ---------- COUNTDOWN ---------- */
 function updateChristmasCountdown() {
   const now = new Date();
-  const year = now.getMonth() === 11 && now.getDate() > 25 ? now.getFullYear() + 1 : now.getFullYear();
+  const year = now.getMonth() === 11 && now.getDate() > 25
+    ? now.getFullYear() + 1
+    : now.getFullYear();
+
   const christmas = new Date(year, 11, 25);
   const days = Math.ceil((christmas - now) / (1000 * 60 * 60 * 24));
   document.getElementById("daysToChristmas").textContent = days;
 }
 
-/* ---------------- START ---------------- */
+/* ---------- START ---------- */
 (async () => {
   await ensureAuth();
-  await getTotals();
-  await subscribe();
+  showMain();
   updateChristmasCountdown();
 })();
 </script>
