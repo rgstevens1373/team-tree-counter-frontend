@@ -73,66 +73,53 @@ pb.authStore.onChange(() => {
   document.cookie = pb.authStore.exportToCookie({ httpOnly: false });
 });
 
-/* realtime unsubscribe handle */
 let unsubscribeTrees = null;
 
+/* ------------------ AUTH ------------------ */
+async function ensureAuth() {
+  if (!pb.authStore.isValid) {
+    await pb.collection("users").authWithOAuth2({
+      provider: "anonymous"
+    });
+  }
+}
+
 /* ------------------ ROUTING ------------------ */
-function route() {
+async function route() {
+  await ensureAuth();
+
   const user = pb.authStore.model;
-  if (!user) showLogin();
-  else if (!user.team) showTeamChoice();
-  else showMain();
+
+  if (!user.display_name) {
+    showNamePrompt();
+  } else if (!user.team) {
+    showTeamChoice();
+  } else {
+    showMain();
+  }
 }
 
 /* ------------------ SCREENS ------------------ */
 
-function showLogin() {
+function showNamePrompt() {
   cleanupRealtime();
   app.innerHTML = `
-    <h1>🎄 Tree Counter</h1>
-    <input id="email" placeholder="Email" />
-    <input id="password" type="password" placeholder="Password" />
-    <input id="name" placeholder="Display name (signup only)" />
-    <button onclick="login()">Login</button>
-    <button class="secondary" onclick="signup()">Create Account</button>
+    <h1>🎄 Welcome!</h1>
+    <p>What’s your name?</p>
+    <input id="name" placeholder="Your name" />
+    <button onclick="saveName()">Continue</button>
   `;
 }
 
-async function login() {
+async function saveName() {
   try {
-    const emailEl = document.getElementById("email");
-    const passwordEl = document.getElementById("password");
-
-    await pb.collection("users")
-      .authWithPassword(emailEl.value, passwordEl.value);
-
-    route();
-  } catch (err) {
-    alert(err.message);
-    console.error(err);
-  }
-}
-
-async function signup() {
-  try {
-    const emailEl = document.getElementById("email");
-    const passwordEl = document.getElementById("password");
     const nameEl = document.getElementById("name");
-
-    await pb.collection("users").create({
-      email: emailEl.value,
-      password: passwordEl.value,
-      passwordConfirm: passwordEl.value,
+    await pb.collection("users").update(pb.authStore.model.id, {
       display_name: nameEl.value
     });
-
-    await pb.collection("users")
-      .authWithPassword(emailEl.value, passwordEl.value);
-
     route();
   } catch (err) {
     alert(err.message);
-    console.error(err);
   }
 }
 
@@ -145,7 +132,6 @@ function showTeamChoice() {
     <hr/>
     <input id="teamName" placeholder="Family name" />
     <button onclick="createTeam()">Create Family</button>
-    <div class="link" onclick="logout()">Log out</div>
   `;
 }
 
@@ -172,7 +158,6 @@ async function createTeam() {
     route();
   } catch (err) {
     alert(err.message);
-    console.error(err);
   }
 }
 
@@ -197,7 +182,6 @@ async function joinTeam() {
     route();
   } catch (err) {
     alert(err.message);
-    console.error(err);
   }
 }
 
@@ -213,18 +197,14 @@ async function showMain() {
     <div class="big" id="treeTotal">${total} 🌲</div>
     <button onclick="addTree()">Add Tree</button>
     <button class="secondary" onclick="showLeaderboard()">Leaderboard</button>
-    <div class="link" onclick="logout()">Log out</div>
   `;
 
-  // realtime subscription
   unsubscribeTrees = await pb.collection("tree_events")
     .subscribe("*", async (e) => {
       if (e.record.team === team.id) {
         const updatedTotal = await getTeamTotal(team.id);
         const el = document.getElementById("treeTotal");
-        if (el) {
-          el.innerText = updatedTotal + " 🌲";
-        }
+        if (el) el.innerText = updatedTotal + " 🌲";
       }
     });
 }
@@ -232,7 +212,6 @@ async function showMain() {
 async function addTree() {
   try {
     const user = pb.authStore.model;
-
     await pb.collection("tree_events").create({
       user: user.id,
       team: user.team,
@@ -240,7 +219,6 @@ async function addTree() {
     });
   } catch (err) {
     alert(err.message);
-    console.error(err);
   }
 }
 
@@ -286,12 +264,6 @@ function cleanupRealtime() {
     unsubscribeTrees();
     unsubscribeTrees = null;
   }
-}
-
-function logout() {
-  cleanupRealtime();
-  pb.authStore.clear();
-  route();
 }
 
 /* ------------------ START ------------------ */
