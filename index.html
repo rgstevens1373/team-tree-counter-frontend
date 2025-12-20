@@ -110,14 +110,18 @@
 
 <div class="container" id="app"></div>
 
-<audio id="sleighAudio" src="https://www.orangefreesounds.com/wp-content/uploads/2016/12/Sleigh-bells-sound.mp3" preload="auto"></audio>
+<audio id="sleighAudio"
+  src="https://www.orangefreesounds.com/wp-content/uploads/2016/12/Sleigh-bells-sound.mp3"
+  preload="auto"></audio>
 
 <script>
 const app = document.getElementById("app");
 const pb = new PocketBase("https://team-tree-counter-backend.onrender.com");
 
 pb.authStore.loadFromCookie(document.cookie);
-pb.authStore.onChange(() => document.cookie = pb.authStore.exportToCookie({ httpOnly: false }));
+pb.authStore.onChange(() =>
+  document.cookie = pb.authStore.exportToCookie({ httpOnly: false })
+);
 
 let unsubscribe = null;
 
@@ -126,6 +130,70 @@ async function ensureAuth() {
   if (!pb.authStore.isValid) {
     await pb.collection("users").authWithOAuth2({ provider: "anonymous" });
   }
+}
+
+/* ---------- ROUTING ---------- */
+async function route() {
+  await ensureAuth();
+  if (!pb.authStore.model.team) {
+    showTeamChoice();
+  } else {
+    showMain();
+  }
+}
+
+/* ---------- TEAM SETUP ---------- */
+function showTeamChoice() {
+  if (unsubscribe) unsubscribe();
+
+  app.innerHTML = `
+    <h1>👨‍👩‍👧‍👦 Join a Family</h1>
+
+    <div class="card">
+      <input id="joinCode" placeholder="Family join code" />
+      <button class="leaderboard-btn" onclick="joinTeam()">Join Family</button>
+    </div>
+
+    <div class="card">
+      <input id="teamName" placeholder="New family name" />
+      <button onclick="createTeam()">Create Family</button>
+    </div>
+  `;
+}
+
+async function joinTeam() {
+  const code = document.getElementById("joinCode").value.toUpperCase();
+  const res = await pb.collection("teams").getList(1, 1, {
+    filter: `join_code="${code}"`
+  });
+
+  if (!res.items.length) {
+    alert("Invalid family code");
+    return;
+  }
+
+  await pb.collection("users").update(pb.authStore.model.id, {
+    team: res.items[0].id
+  });
+
+  showMain();
+}
+
+async function createTeam() {
+  const name = document.getElementById("teamName").value;
+
+  const team = await pb.collection("teams").create({
+    name,
+    join_code: Math.random().toString(36).substring(2, 8).toUpperCase(),
+    created_by: pb.authStore.model.id,
+    is_public: true
+  });
+
+  await pb.collection("users").update(pb.authStore.model.id, {
+    team: team.id
+  });
+
+  showMain();
 }
 
 /* ---------- DATA ---------- */
@@ -148,7 +216,7 @@ async function getTotals() {
   document.getElementById("userCount").textContent = userTotal;
 }
 
-/* ---------- MAIN SCREEN ---------- */
+/* ---------- MAIN ---------- */
 function showMain() {
   if (unsubscribe) unsubscribe();
 
@@ -254,16 +322,14 @@ function updateChristmasCountdown() {
   const year = now.getMonth() === 11 && now.getDate() > 25
     ? now.getFullYear() + 1
     : now.getFullYear();
-
   const christmas = new Date(year, 11, 25);
-  const days = Math.ceil((christmas - now) / (1000 * 60 * 60 * 24));
-  document.getElementById("daysToChristmas").textContent = days;
+  document.getElementById("daysToChristmas").textContent =
+    Math.ceil((christmas - now) / (1000 * 60 * 60 * 24));
 }
 
 /* ---------- START ---------- */
 (async () => {
-  await ensureAuth();
-  showMain();
+  await route();
   updateChristmasCountdown();
 })();
 </script>
