@@ -1,270 +1,219 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>🎄 Tree Counter Teams</title>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+<title>🎄 Tree Counter 🎄</title>
 
 <script src="https://unpkg.com/pocketbase@0.21.1/dist/pocketbase.umd.js"></script>
 
 <style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; overflow-x: hidden; min-height: 100vh; }
+
   body {
-    font-family: system-ui, -apple-system, BlinkMacSystemFont;
-    background: #0b3d2e;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto;
+    background: linear-gradient(#dc2626, #7f1d1d);
     color: white;
-    margin: 0;
-    padding: 20px;
-    text-align: center;
   }
+
+  .container { width: 100%; max-width: 360px; padding: 10px; text-align: center; }
+  h1 { font-size: 1.8rem; margin-bottom: 10px; text-shadow: 0 2px 3px rgba(0,0,0,0.3); }
+
   .card {
-    max-width: 420px;
-    margin: auto;
-    background: #145a43;
-    padding: 20px;
+    background: rgba(255,255,255,0.15);
+    border: 2px solid rgba(255,255,255,0.3);
+    backdrop-filter: blur(10px);
     border-radius: 16px;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
-  }
-  h1 { margin-top: 0; }
-  input, button {
-    width: 100%;
-    padding: 12px;
-    margin: 8px 0;
-    border-radius: 10px;
-    border: none;
-    font-size: 16px;
-  }
-  button {
-    background: #f4d35e;
-    color: #0b3d2e;
-    font-weight: bold;
-    cursor: pointer;
-  }
-  button.secondary {
-    background: #ccc;
-  }
-  .big {
-    font-size: 48px;
+    padding: 16px;
     margin: 10px 0;
-  }
-  .leaderboard {
-    text-align: left;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.25);
   }
 
-  /* 🎅 Santa styling */
-  #santa {
-    margin-top: 20px;
-    animation: bounce 2s infinite;
+  #totalCount { font-size: 3rem; font-weight: 800; color: #fcd34d; }
+  #userCount { font-size: 2rem; font-weight: 700; color: #a3e635; }
+
+  button {
+    width: 100%;
+    padding: 16px;
+    background: #22c55e;
+    color: white;
+    font-size: 1.5rem;
+    border: none;
+    border-radius: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 10px;
+    transition: transform 0.1s ease, background 0.2s ease;
   }
-  #santa img {
-    width: 120px;
-    transition: transform 0.2s ease;
+  button:hover { background: #16a34a; }
+  button:active { transform: scale(0.96); background: #15803d; }
+
+  .remove-btn {
+    padding: 10px;
+    font-size: 1rem;
+    background: #ef4444;
+  }
+  .remove-btn:hover { background: #dc2626; }
+  .remove-btn:active { background: #b91c1c; }
+
+  .snowflake {
+    position: fixed;
+    top: -10px;
+    color: white;
+    font-size: 10px;
+    opacity: 0.8;
+    pointer-events: none;
+    z-index: 9999;
   }
 
-  @keyframes bounce {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-8px); }
+  @keyframes fall { to { transform: translateY(110vh); } }
+
+  #christmasCountdown {
+    position: fixed;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.45);
+    backdrop-filter: blur(8px);
+    border-radius: 18px;
+    padding: 12px 18px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 1.1rem;
+    z-index: 999;
   }
+
+  #christmasCountdown img { width: 48px; height: 48px; }
+  #christmasCountdown span { font-weight: 800; font-size: 1.25rem; color: #fde047; }
 </style>
 </head>
 
 <body>
 
-<div id="app" class="card"></div>
+<div id="christmasCountdown">
+  <img src="https://upload.wikimedia.org/wikipedia/commons/4/48/Cute_Santa_Claus_Character_Giving_The_Thumbs_Up.svg"/>
+  <div><span id="daysToChristmas">0</span> days until Christmas</div>
+</div>
 
-<!-- 🔔 Sleigh bells -->
-<audio id="bellSound" preload="auto">
-  <source src="https://upload.wikimedia.org/wikipedia/commons/3/3b/Sleigh_bells.ogg" type="audio/ogg">
-</audio>
+<div class="container">
+  <h1>🎄 Tree Counter 🎄</h1>
+
+  <audio id="sleighAudio" src="https://www.orangefreesounds.com/wp-content/uploads/2016/12/Sleigh-bells-sound.mp3" preload="auto"></audio>
+
+  <div class="card">
+    <div>Total Trees</div>
+    <div id="totalCount">0</div>
+  </div>
+
+  <div class="card">
+    <div>Your Trees</div>
+    <div id="userCount">0</div>
+
+    <button onclick="addTree()">🎁 Add Tree</button>
+    <button class="remove-btn" onclick="removeTree()">❌ Remove Tree</button>
+  </div>
+</div>
 
 <script>
-/* ------------------ CONFIG ------------------ */
-const app = document.getElementById("app");
+/* ---------------- CONFIG ---------------- */
 const pb = new PocketBase("https://team-tree-counter-backend.onrender.com");
-
 pb.authStore.loadFromCookie(document.cookie);
-pb.authStore.onChange(() => {
-  document.cookie = pb.authStore.exportToCookie({ httpOnly: false });
-});
+pb.authStore.onChange(() => document.cookie = pb.authStore.exportToCookie({ httpOnly: false }));
 
-let unsubscribeTrees = null;
+let unsubscribe = null;
 
-/* ------------------ AUTH ------------------ */
+/* ---------------- AUTH ---------------- */
 async function ensureAuth() {
   if (!pb.authStore.isValid) {
     await pb.collection("users").authWithOAuth2({ provider: "anonymous" });
   }
 }
 
-/* ------------------ ROUTING ------------------ */
-async function route() {
-  await ensureAuth();
+/* ---------------- DATA ---------------- */
+async function getTotals() {
   const user = pb.authStore.model;
-
-  if (!user.display_name) showNamePrompt();
-  else if (!user.team) showTeamChoice();
-  else showMain();
-}
-
-/* ------------------ SCREENS ------------------ */
-
-function showNamePrompt() {
-  cleanupRealtime();
-  app.innerHTML = `
-    <h1>🎄 Welcome!</h1>
-    <p>What’s your name?</p>
-    <input id="name" placeholder="Your name" />
-    <button onclick="saveName()">Continue</button>
-  `;
-}
-
-async function saveName() {
-  const name = document.getElementById("name").value;
-  await pb.collection("users").update(pb.authStore.model.id, {
-    display_name: name
-  });
-  route();
-}
-
-function showTeamChoice() {
-  cleanupRealtime();
-  app.innerHTML = `
-    <h1>👨‍👩‍👧‍👦 Family Teams</h1>
-    <input id="code" placeholder="Join code" />
-    <button onclick="joinTeam()">Join Family</button>
-    <hr/>
-    <input id="teamName" placeholder="Family name" />
-    <button onclick="createTeam()">Create Family</button>
-  `;
-}
-
-function generateJoinCode() {
-  return Math.random().toString(36).substring(2, 8).toUpperCase();
-}
-
-async function createTeam() {
-  const user = pb.authStore.model;
-  const name = document.getElementById("teamName").value;
-
-  const team = await pb.collection("teams").create({
-    name,
-    join_code: generateJoinCode(),
-    created_by: user.id,
-    is_public: true
+  const events = await pb.collection("tree_events").getFullList({
+    filter: `team="${user.team}"`,
+    fields: "user,amount"
   });
 
-  await pb.collection("users").update(user.id, { team: team.id });
-  route();
-}
+  let teamTotal = 0;
+  let userTotal = 0;
 
-async function joinTeam() {
-  const code = document.getElementById("code").value.toUpperCase();
-  const res = await pb.collection("teams").getList(1, 1, {
-    filter: `join_code="${code}"`
+  events.forEach(e => {
+    teamTotal += e.amount;
+    if (e.user === user.id) userTotal += e.amount;
   });
 
-  if (!res.items.length) {
-    alert("Invalid join code");
-    return;
-  }
-
-  await pb.collection("users").update(pb.authStore.model.id, {
-    team: res.items[0].id
-  });
-
-  route();
+  document.getElementById("totalCount").textContent = teamTotal;
+  document.getElementById("userCount").textContent = userTotal;
 }
 
-async function showMain() {
-  cleanupRealtime();
-
-  const user = pb.authStore.model;
-  const team = await pb.collection("teams").getOne(user.team);
-  const total = await getTeamTotal(team.id);
-
-  app.innerHTML = `
-    <h1>${team.name}</h1>
-    <div class="big" id="treeTotal">${total} 🌲</div>
-    <button onclick="addTree()">Add Tree</button>
-    <button class="secondary" onclick="showLeaderboard()">Leaderboard</button>
-
-    <div id="santa">
-      <img src="https://upload.wikimedia.org/wikipedia/commons/3/3f/Cute_Santa_Claus_Character_Giving_The_Thumbs_Up.svg">
-    </div>
-  `;
-
-  unsubscribeTrees = await pb.collection("tree_events")
-    .subscribe("*", async (e) => {
-      if (e.record.team === team.id) {
-        const updated = await getTeamTotal(team.id);
-        const el = document.getElementById("treeTotal");
-        if (el) el.innerText = updated + " 🌲";
-      }
-    });
-}
-
+/* ---------------- ACTIONS ---------------- */
 async function addTree() {
-  const user = pb.authStore.model;
-
   await pb.collection("tree_events").create({
-    user: user.id,
-    team: user.team,
+    user: pb.authStore.model.id,
+    team: pb.authStore.model.team,
     amount: 1
   });
-
-  // 🔔 sound
-  const bell = document.getElementById("bellSound");
-  bell.currentTime = 0;
-  bell.play();
-
-  // 🎅 pop
-  const santa = document.querySelector("#santa img");
-  santa.style.transform = "scale(1.2)";
-  setTimeout(() => santa.style.transform = "scale(1)", 200);
+  triggerSnow();
 }
 
-async function getTeamTotal(teamId) {
-  const events = await pb.collection("tree_events").getFullList({
-    filter: `team="${teamId}"`,
-    fields: "amount"
+async function removeTree() {
+  await pb.collection("tree_events").create({
+    user: pb.authStore.model.id,
+    team: pb.authStore.model.team,
+    amount: -1
   });
-  return events.reduce((sum, e) => sum + e.amount, 0);
+  triggerSnow();
 }
 
-async function showLeaderboard() {
-  cleanupRealtime();
+/* ---------------- EFFECTS ---------------- */
+function triggerSnow() {
+  const audio = document.getElementById("sleighAudio");
+  audio.currentTime = 0;
+  audio.play();
 
-  const teams = await pb.collection("teams").getFullList();
-  const events = await pb.collection("tree_events").getFullList({
-    fields: "team,amount"
-  });
-
-  const totals = {};
-  events.forEach(e => {
-    totals[e.team] = (totals[e.team] || 0) + e.amount;
-  });
-
-  const rows = teams
-    .map(t => ({ name: t.name, total: totals[t.id] || 0 }))
-    .sort((a,b) => b.total - a.total)
-    .map((t,i) => `<div>${i+1}. ${t.name} — ${t.total} 🌲</div>`)
-    .join("");
-
-  app.innerHTML = `
-    <h1>🏆 Leaderboard</h1>
-    <div class="leaderboard">${rows}</div>
-    <button onclick="showMain()">Back</button>
-  `;
-}
-
-function cleanupRealtime() {
-  if (unsubscribeTrees) {
-    unsubscribeTrees();
-    unsubscribeTrees = null;
+  for (let i = 0; i < 10; i++) {
+    const flake = document.createElement("div");
+    flake.className = "snowflake";
+    flake.textContent = "❄";
+    flake.style.left = Math.random() * 95 + "vw";
+    flake.style.fontSize = (8 + Math.random() * 10) + "px";
+    flake.style.opacity = 0.6 + Math.random() * 0.4;
+    flake.style.animation = `fall ${5 + Math.random() * 3}s linear`;
+    document.body.appendChild(flake);
+    setTimeout(() => flake.remove(), 6000);
   }
 }
 
-/* ------------------ START ------------------ */
-route();
+/* ---------------- REALTIME ---------------- */
+async function subscribe() {
+  if (unsubscribe) unsubscribe();
+  unsubscribe = await pb.collection("tree_events").subscribe("*", getTotals);
+}
+
+/* ---------------- COUNTDOWN ---------------- */
+function updateChristmasCountdown() {
+  const now = new Date();
+  const year = now.getMonth() === 11 && now.getDate() > 25 ? now.getFullYear() + 1 : now.getFullYear();
+  const christmas = new Date(year, 11, 25);
+  const days = Math.ceil((christmas - now) / (1000 * 60 * 60 * 24));
+  document.getElementById("daysToChristmas").textContent = days;
+}
+
+/* ---------------- START ---------------- */
+(async () => {
+  await ensureAuth();
+  await getTotals();
+  await subscribe();
+  updateChristmasCountdown();
+})();
 </script>
 
 </body>
