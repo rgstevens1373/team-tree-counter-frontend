@@ -46,14 +46,23 @@
     font-size: 48px;
     margin: 10px 0;
   }
-  .link {
-    margin-top: 10px;
-    font-size: 14px;
-    cursor: pointer;
-    text-decoration: underline;
-  }
   .leaderboard {
     text-align: left;
+  }
+
+  /* 🎅 Santa styling */
+  #santa {
+    margin-top: 20px;
+    animation: bounce 2s infinite;
+  }
+  #santa img {
+    width: 120px;
+    transition: transform 0.2s ease;
+  }
+
+  @keyframes bounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
   }
 </style>
 </head>
@@ -62,12 +71,16 @@
 
 <div id="app" class="card"></div>
 
+<!-- 🔔 Sleigh bells -->
+<audio id="bellSound" preload="auto">
+  <source src="https://upload.wikimedia.org/wikipedia/commons/3/3b/Sleigh_bells.ogg" type="audio/ogg">
+</audio>
+
 <script>
 /* ------------------ CONFIG ------------------ */
 const app = document.getElementById("app");
 const pb = new PocketBase("https://team-tree-counter-backend.onrender.com");
 
-/* restore auth */
 pb.authStore.loadFromCookie(document.cookie);
 pb.authStore.onChange(() => {
   document.cookie = pb.authStore.exportToCookie({ httpOnly: false });
@@ -78,25 +91,18 @@ let unsubscribeTrees = null;
 /* ------------------ AUTH ------------------ */
 async function ensureAuth() {
   if (!pb.authStore.isValid) {
-    await pb.collection("users").authWithOAuth2({
-      provider: "anonymous"
-    });
+    await pb.collection("users").authWithOAuth2({ provider: "anonymous" });
   }
 }
 
 /* ------------------ ROUTING ------------------ */
 async function route() {
   await ensureAuth();
-
   const user = pb.authStore.model;
 
-  if (!user.display_name) {
-    showNamePrompt();
-  } else if (!user.team) {
-    showTeamChoice();
-  } else {
-    showMain();
-  }
+  if (!user.display_name) showNamePrompt();
+  else if (!user.team) showTeamChoice();
+  else showMain();
 }
 
 /* ------------------ SCREENS ------------------ */
@@ -112,15 +118,11 @@ function showNamePrompt() {
 }
 
 async function saveName() {
-  try {
-    const nameEl = document.getElementById("name");
-    await pb.collection("users").update(pb.authStore.model.id, {
-      display_name: nameEl.value
-    });
-    route();
-  } catch (err) {
-    alert(err.message);
-  }
+  const name = document.getElementById("name").value;
+  await pb.collection("users").update(pb.authStore.model.id, {
+    display_name: name
+  });
+  route();
 }
 
 function showTeamChoice() {
@@ -140,49 +142,36 @@ function generateJoinCode() {
 }
 
 async function createTeam() {
-  try {
-    const user = pb.authStore.model;
-    const teamNameEl = document.getElementById("teamName");
+  const user = pb.authStore.model;
+  const name = document.getElementById("teamName").value;
 
-    const team = await pb.collection("teams").create({
-      name: teamNameEl.value,
-      join_code: generateJoinCode(),
-      created_by: user.id,
-      is_public: true
-    });
+  const team = await pb.collection("teams").create({
+    name,
+    join_code: generateJoinCode(),
+    created_by: user.id,
+    is_public: true
+  });
 
-    await pb.collection("users").update(user.id, {
-      team: team.id
-    });
-
-    route();
-  } catch (err) {
-    alert(err.message);
-  }
+  await pb.collection("users").update(user.id, { team: team.id });
+  route();
 }
 
 async function joinTeam() {
-  try {
-    const user = pb.authStore.model;
-    const codeEl = document.getElementById("code");
+  const code = document.getElementById("code").value.toUpperCase();
+  const res = await pb.collection("teams").getList(1, 1, {
+    filter: `join_code="${code}"`
+  });
 
-    const res = await pb.collection("teams").getList(1, 1, {
-      filter: `join_code="${codeEl.value.toUpperCase()}"`
-    });
-
-    if (!res.items.length) {
-      alert("Invalid join code");
-      return;
-    }
-
-    await pb.collection("users").update(user.id, {
-      team: res.items[0].id
-    });
-
-    route();
-  } catch (err) {
-    alert(err.message);
+  if (!res.items.length) {
+    alert("Invalid join code");
+    return;
   }
+
+  await pb.collection("users").update(pb.authStore.model.id, {
+    team: res.items[0].id
+  });
+
+  route();
 }
 
 async function showMain() {
@@ -197,29 +186,40 @@ async function showMain() {
     <div class="big" id="treeTotal">${total} 🌲</div>
     <button onclick="addTree()">Add Tree</button>
     <button class="secondary" onclick="showLeaderboard()">Leaderboard</button>
+
+    <div id="santa">
+      <img src="https://upload.wikimedia.org/wikipedia/commons/3/3f/Cute_Santa_Claus_Character_Giving_The_Thumbs_Up.svg">
+    </div>
   `;
 
   unsubscribeTrees = await pb.collection("tree_events")
     .subscribe("*", async (e) => {
       if (e.record.team === team.id) {
-        const updatedTotal = await getTeamTotal(team.id);
+        const updated = await getTeamTotal(team.id);
         const el = document.getElementById("treeTotal");
-        if (el) el.innerText = updatedTotal + " 🌲";
+        if (el) el.innerText = updated + " 🌲";
       }
     });
 }
 
 async function addTree() {
-  try {
-    const user = pb.authStore.model;
-    await pb.collection("tree_events").create({
-      user: user.id,
-      team: user.team,
-      amount: 1
-    });
-  } catch (err) {
-    alert(err.message);
-  }
+  const user = pb.authStore.model;
+
+  await pb.collection("tree_events").create({
+    user: user.id,
+    team: user.team,
+    amount: 1
+  });
+
+  // 🔔 sound
+  const bell = document.getElementById("bellSound");
+  bell.currentTime = 0;
+  bell.play();
+
+  // 🎅 pop
+  const santa = document.querySelector("#santa img");
+  santa.style.transform = "scale(1.2)";
+  setTimeout(() => santa.style.transform = "scale(1)", 200);
 }
 
 async function getTeamTotal(teamId) {
@@ -244,10 +244,7 @@ async function showLeaderboard() {
   });
 
   const rows = teams
-    .map(t => ({
-      name: t.name,
-      total: totals[t.id] || 0
-    }))
+    .map(t => ({ name: t.name, total: totals[t.id] || 0 }))
     .sort((a,b) => b.total - a.total)
     .map((t,i) => `<div>${i+1}. ${t.name} — ${t.total} 🌲</div>`)
     .join("");
