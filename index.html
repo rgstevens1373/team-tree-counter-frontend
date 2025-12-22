@@ -131,6 +131,7 @@ const TEAMS = "teams";
 const EVENTS = "tree_events";
 
 let player = null;
+let team=null;
 let unsubscribe = null;
 
 function deviceId() {
@@ -188,7 +189,7 @@ function showTeamChoice() {
 
     <div class="card">
       <div style="font-weight:700;">Join a Family</div>
-      <input id="joinCode" placeholder="Family join code" />
+      <input id="joinCode" placeholder="Family name" />
       <button class="leaderboard-btn" onclick="joinTeam()">Join Family</button>
     </div>
 
@@ -201,14 +202,22 @@ function showTeamChoice() {
 }
 
 async function joinTeam() {
-  const code = document.getElementById("joinCode").value.trim().toUpperCase();
-  if (!code) return alert("Enter a code");
+  const name = document.getElementById("joinCode").value.trim();
+  if (!name) return alert("Enter a family name");
 
-  const res = await pb.collection(TEAMS).getList(1, 1, { filter: `join_code="${code}"` });
-  if (!res.items.length) return alert("Invalid family code");
+  const res = await pb.collection("teams").getList(1, 1, {
+    filter: `name="${name}"`
+  });
 
-  const teamId = res.items[0].id;
-  player = await pb.collection(PLAYERS).update(player.id, { team: teamId });
+  if (!res.items.length) {
+    alert("Family not found");
+    return;
+  }
+
+  player = await pb.collection("players").update(player.id, {
+    team: res.items[0].id
+  });
+
   showMain();
 }
 
@@ -223,10 +232,13 @@ async function createTeam() {
   showMain();
 }
 
-function showMain() {
+async function showMain() {
   cleanup();
+
+  team = await pb.collection("teams").getOne(player.team);
+
   app.innerHTML = `
-    <h1>🎄 Tree Counter 🎄</h1>
+    <h1>🎄 ${team.name} 🎄</h1>
 
     <div class="card">
       <div>Total Trees</div>
@@ -242,6 +254,10 @@ function showMain() {
       <button class="leaderboard-btn" onclick="showLeaderboard()">🏆 View Leaderboard</button>
     </div>
   `;
+
+  updateTotals();
+  subscribeRealtime();
+}
 
   updateTotals();
   subscribeRealtime();
@@ -279,6 +295,11 @@ function triggerSnow() {
   const audio = document.getElementById("sleighAudio");
   audio.currentTime = 0;
   audio.play();
+// stop after 600ms (adjust to taste)
+setTimeout(() => {
+  audio.pause();
+  audio.currentTime = 0;
+}, 600);
 
   for (let i = 0; i < 10; i++) {
     const flake = document.createElement("div");
