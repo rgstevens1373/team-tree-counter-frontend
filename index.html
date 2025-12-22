@@ -255,9 +255,7 @@ async function showMain() {
     </div>
   `;
 
-  updateTotals();
-  subscribeRealtime();
-}
+
 
   updateTotals();
   subscribeRealtime();
@@ -345,7 +343,7 @@ async function showLeaderboard() {
   app.innerHTML = `
     <h1>🏆 Leaderboard</h1>
     ${rows}
-    <button class="leaderboard-btn" onclick="await showMain()">⬅ Back</button>
+    <button class="leaderboard-btn" onclick="showMain()">⬅ Back</button>
   `;
 }
 
