@@ -36,6 +36,15 @@
   #totalCount { font-size: 3rem; font-weight: 800; color: #fcd34d; }
   #userCount { font-size: 2rem; font-weight: 700; color: #a3e635; }
 
+  input {
+    width: 100%;
+    padding: 14px;
+    border-radius: 14px;
+    border: none;
+    margin-top: 10px;
+    font-size: 1rem;
+  }
+
   button {
     width: 100%;
     padding: 16px;
@@ -47,19 +56,26 @@
     font-weight: 700;
     cursor: pointer;
     margin-top: 10px;
+    transition: transform 0.1s ease, background 0.2s ease;
   }
+  button:hover { background: #16a34a; }
+  button:active { transform: scale(0.96); background: #15803d; }
 
   .remove-btn {
     padding: 10px;
     font-size: 1rem;
     background: #ef4444;
   }
+  .remove-btn:hover { background: #dc2626; }
+  .remove-btn:active { background: #b91c1c; }
 
   .leaderboard-btn {
     padding: 10px;
     font-size: 1rem;
     background: #4d7c6f;
   }
+  .leaderboard-btn:hover { background: #3f6a5f; }
+  .leaderboard-btn:active { background: #345a50; }
 
   .snowflake {
     position: fixed;
@@ -70,7 +86,6 @@
     pointer-events: none;
     z-index: 9999;
   }
-
   @keyframes fall { to { transform: translateY(110vh); } }
 
   #christmasCountdown {
@@ -88,8 +103,7 @@
     font-size: 1.1rem;
     z-index: 999;
   }
-
-  #christmasCountdown img { width: 48px; }
+  #christmasCountdown img { width: 48px; height: 48px; }
   #christmasCountdown span { font-weight: 800; font-size: 1.25rem; color: #fde047; }
 </style>
 </head>
@@ -97,7 +111,7 @@
 <body>
 
 <div id="christmasCountdown">
-  <img src="https://upload.wikimedia.org/wikipedia/commons/4/48/Cute_Santa_Claus_Character_Giving_The_Thumbs_Up.svg"/>
+  <img src="https://upload.wikimedia.org/wikipedia/commons/4/48/Cute_Santa_Claus_Character_Giving_The_Thumbs_Up.svg" alt="Santa"/>
   <div><span id="daysToChristmas">0</span> days until Christmas</div>
 </div>
 
@@ -111,49 +125,75 @@
 const app = document.getElementById("app");
 const pb = new PocketBase("https://team-tree-counter-backend.onrender.com");
 
+// collections
+const PLAYERS = "players";
+const TEAMS = "teams";
+const EVENTS = "tree_events";
+
+let player = null;
 let unsubscribe = null;
 
-/* ---------------- LOCAL ANON AUTH (iOS SAFE) ---------------- */
-async function ensureUser() {
-  let uid = localStorage.getItem("tree_uid");
-
-  if (!uid) {
-    const user = await pb.collection("users").create({});
-    uid = user.id;
-    localStorage.setItem("tree_uid", uid);
+function deviceId() {
+  let id = localStorage.getItem("tree_device_id");
+  if (!id) {
+    id = (crypto?.randomUUID?.() || (Math.random().toString(36).slice(2) + Date.now().toString(36))).toUpperCase();
+    localStorage.setItem("tree_device_id", id);
   }
-
-  pb.authStore.save({
-    token: "local",
-    model: { id: uid }
-  });
+  return id;
 }
 
-/* ---------------- ROUTING ---------------- */
+async function ensurePlayer() {
+  const id = deviceId();
+  try {
+    player = await pb.collection(PLAYERS).getFirstListItem(`device_id="${id}"`);
+  } catch {
+    player = await pb.collection(PLAYERS).create({ device_id: id, name: "" });
+  }
+}
+
+function cleanup() {
+  if (unsubscribe) { unsubscribe(); unsubscribe = null; }
+}
+
 async function route() {
-  await ensureUser();
-  const user = pb.authStore.model;
-
-  if (!user.team) {
-    showTeamChoice();
-  } else {
-    showMain();
-  }
+  await ensurePlayer();
+  if (!player.name) return showNamePrompt();
+  if (!player.team) return showTeamChoice();
+  return showMain();
 }
 
-/* ---------------- TEAM SETUP ---------------- */
+function showNamePrompt() {
+  cleanup();
+  app.innerHTML = `
+    <h1>🎄 Tree Counter 🎄</h1>
+    <div class="card">
+      <div style="font-size:1.1rem; font-weight:700;">What’s your name?</div>
+      <input id="playerName" placeholder="Enter your name" />
+      <button onclick="saveName()">Continue</button>
+    </div>
+  `;
+}
+
+async function saveName() {
+  const name = document.getElementById("playerName").value.trim();
+  if (!name) return alert("Name is required!");
+  player = await pb.collection(PLAYERS).update(player.id, { name });
+  route();
+}
+
 function showTeamChoice() {
   cleanup();
-
   app.innerHTML = `
-    <h1>👨‍👩‍👧‍👦 Join a Family</h1>
+    <h1>🎄 Tree Counter 🎄</h1>
 
     <div class="card">
+      <div style="font-weight:700;">Join a Family</div>
       <input id="joinCode" placeholder="Family join code" />
       <button class="leaderboard-btn" onclick="joinTeam()">Join Family</button>
     </div>
 
     <div class="card">
+      <div style="font-weight:700;">Or Create One</div>
       <input id="teamName" placeholder="New family name" />
       <button onclick="createTeam()">Create Family</button>
     </div>
@@ -161,30 +201,30 @@ function showTeamChoice() {
 }
 
 async function joinTeam() {
-  const code = document.getElementById("joinCode").value.toUpperCase();
-  const res = await pb.collection("teams").getList(1,1,{ filter:`join_code="${code}"` });
-  if (!res.items.length) return alert("Invalid code");
+  const code = document.getElementById("joinCode").value.trim().toUpperCase();
+  if (!code) return alert("Enter a code");
 
-  await pb.collection("users").update(pb.authStore.model.id,{ team:res.items[0].id });
+  const res = await pb.collection(TEAMS).getList(1, 1, { filter: `join_code="${code}"` });
+  if (!res.items.length) return alert("Invalid family code");
+
+  const teamId = res.items[0].id;
+  player = await pb.collection(PLAYERS).update(player.id, { team: teamId });
   showMain();
 }
 
 async function createTeam() {
-  const name = document.getElementById("teamName").value;
+  const name = document.getElementById("teamName").value.trim();
+  if (!name) return alert("Enter a family name");
 
-  const team = await pb.collection("teams").create({
-    name,
-    join_code: Math.random().toString(36).substring(2,8).toUpperCase()
-  });
+  const join_code = Math.random().toString(36).substring(2, 8).toUpperCase();
+  const team = await pb.collection(TEAMS).create({ name, join_code });
 
-  await pb.collection("users").update(pb.authStore.model.id,{ team:team.id });
+  player = await pb.collection(PLAYERS).update(player.id, { team: team.id });
   showMain();
 }
 
-/* ---------------- MAIN ---------------- */
 function showMain() {
   cleanup();
-
   app.innerHTML = `
     <h1>🎄 Tree Counter 🎄</h1>
 
@@ -204,105 +244,113 @@ function showMain() {
   `;
 
   updateTotals();
-  subscribe();
+  subscribeRealtime();
 }
 
-/* ---------------- DATA ---------------- */
 async function updateTotals() {
-  const user = pb.authStore.model;
-  const events = await pb.collection("tree_events").getFullList({
-    filter:`team="${user.team}"`,
-    fields:"user,amount"
+  const events = await pb.collection(EVENTS).getFullList({
+    filter: `team="${player.team}"`,
+    fields: "player,amount"
   });
 
-  let team=0, mine=0;
-  events.forEach(e=>{
-    team+=e.amount;
-    if(e.user===user.id) mine+=e.amount;
+  let teamTotal = 0;
+  let myTotal = 0;
+
+  events.forEach(e => {
+    teamTotal += e.amount;
+    if (e.player === player.id) myTotal += e.amount;
   });
 
-  document.getElementById("totalCount").textContent=team;
-  document.getElementById("userCount").textContent=mine;
+  document.getElementById("totalCount").textContent = teamTotal;
+  document.getElementById("userCount").textContent = myTotal;
 }
 
-/* ---------------- LEADERBOARD ---------------- */
+async function addTree() {
+  await pb.collection(EVENTS).create({ player: player.id, team: player.team, amount: 1 });
+  triggerSnow();
+}
+
+async function removeTree() {
+  await pb.collection(EVENTS).create({ player: player.id, team: player.team, amount: -1 });
+  triggerSnow();
+}
+
+function triggerSnow() {
+  const audio = document.getElementById("sleighAudio");
+  audio.currentTime = 0;
+  audio.play();
+
+  for (let i = 0; i < 10; i++) {
+    const flake = document.createElement("div");
+    flake.className = "snowflake";
+    flake.textContent = "❄";
+    flake.style.left = Math.random() * 95 + "vw";
+    flake.style.fontSize = (8 + Math.random() * 10) + "px";
+    flake.style.opacity = 0.6 + Math.random() * 0.4;
+    flake.style.animation = `fall ${5 + Math.random() * 3}s linear`;
+    document.body.appendChild(flake);
+    setTimeout(() => flake.remove(), 6000);
+  }
+}
+
+async function subscribeRealtime() {
+  unsubscribe = await pb.collection(EVENTS).subscribe("*", async (e) => {
+    // Only refresh if this event is for our team
+    if (e?.record?.team === player.team) {
+      await updateTotals();
+    }
+  });
+}
+
 async function showLeaderboard() {
   cleanup();
 
-  const teams = await pb.collection("teams").getFullList();
-  const events = await pb.collection("tree_events").getFullList({ fields:"team,amount" });
+  const teams = await pb.collection(TEAMS).getFullList();
+  const events = await pb.collection(EVENTS).getFullList({ fields: "team,amount" });
 
-  const totals={};
-  events.forEach(e=>totals[e.team]=(totals[e.team]||0)+e.amount);
+  const totals = {};
+  events.forEach(e => totals[e.team] = (totals[e.team] || 0) + e.amount);
+
+  const rows = teams
+    .map(t => ({ id: t.id, name: t.name, total: totals[t.id] || 0 }))
+    .sort((a,b) => b.total - a.total)
+    .map((t,i) => `
+      <div class="card">
+        <strong>${i+1}. ${t.name}${t.id === player.team ? " (Your family)" : ""}</strong><br/>
+        🌲 ${t.total} trees
+      </div>
+    `).join("");
 
   app.innerHTML = `
     <h1>🏆 Leaderboard</h1>
-    ${teams.map((t,i)=>`
-      <div class="card">
-        <strong>${i+1}. ${t.name}</strong><br/>🌲 ${totals[t.id]||0}
-      </div>
-    `).join("")}
+    ${rows}
     <button class="leaderboard-btn" onclick="showMain()">⬅ Back</button>
   `;
 }
 
-/* ---------------- ACTIONS ---------------- */
-async function addTree() {
-  await pb.collection("tree_events").create({
-    user:pb.authStore.model.id,
-    team:pb.authStore.model.team,
-    amount:1
-  });
-  snow();
-}
-
-async function removeTree() {
-  await pb.collection("tree_events").create({
-    user:pb.authStore.model.id,
-    team:pb.authStore.model.team,
-    amount:-1
-  });
-  snow();
-}
-
-/* ---------------- EFFECTS ---------------- */
-function snow() {
-  const audio=document.getElementById("sleighAudio");
-  audio.currentTime=0; audio.play();
-
-  for(let i=0;i<10;i++){
-    const f=document.createElement("div");
-    f.className="snowflake";
-    f.textContent="❄";
-    f.style.left=Math.random()*95+"vw";
-    f.style.animation=`fall ${5+Math.random()*3}s linear`;
-    document.body.appendChild(f);
-    setTimeout(()=>f.remove(),6000);
-  }
-}
-
-/* ---------------- REALTIME ---------------- */
-async function subscribe() {
-  unsubscribe = await pb.collection("tree_events").subscribe("*", updateTotals);
-}
-
-function cleanup() {
-  if (unsubscribe) { unsubscribe(); unsubscribe=null; }
-}
-
-/* ---------------- COUNTDOWN ---------------- */
 function updateChristmasCountdown() {
-  const now=new Date();
-  const year=(now.getMonth()===11 && now.getDate()>25)?now.getFullYear()+1:now.getFullYear();
-  const christmas=new Date(year,11,25);
-  document.getElementById("daysToChristmas").textContent=
-    Math.ceil((christmas-now)/(1000*60*60*24));
+  const now = new Date();
+  const year = (now.getMonth() === 11 && now.getDate() > 25) ? now.getFullYear() + 1 : now.getFullYear();
+  const christmas = new Date(year, 11, 25);
+  const diffMs = christmas - now;
+  const days = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  document.getElementById("daysToChristmas").textContent = days;
 }
 
-/* ---------------- START ---------------- */
-(async()=>{
-  await route();
-  updateChristmasCountdown();
+(async function start() {
+  try {
+    await route();
+    updateChristmasCountdown();
+  } catch (err) {
+    console.error(err);
+    app.innerHTML = `
+      <h1>🎄 Tree Counter 🎄</h1>
+      <div class="card">
+        <strong>Oops — something went wrong.</strong><br/><br/>
+        ${String(err?.message || err)}
+      </div>
+    `;
+  }
 })();
 </script>
 
