@@ -160,7 +160,7 @@ async function route() {
   await ensurePlayer();
   if (!player.name) return showNamePrompt();
   if (!player.team) return showTeamChoice();
-  return showMain();
+  return await showMain();
 }
 
 function showNamePrompt() {
@@ -218,7 +218,7 @@ async function joinTeam() {
     team: res.items[0].id
   });
 
-  showMain();
+  await showMain();
 }
 
 async function createTeam() {
@@ -229,7 +229,7 @@ async function createTeam() {
   const team = await pb.collection(TEAMS).create({ name, join_code });
 
   player = await pb.collection(PLAYERS).update(player.id, { team: team.id });
-  showMain();
+  await showMain();
 }
 
 async function showMain() {
@@ -345,7 +345,7 @@ async function showLeaderboard() {
   app.innerHTML = `
     <h1>🏆 Leaderboard</h1>
     ${rows}
-    <button class="leaderboard-btn" onclick="showMain()">⬅ Back</button>
+    <button class="leaderboard-btn" onclick="await showMain()">⬅ Back</button>
   `;
 }
 
